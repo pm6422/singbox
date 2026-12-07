@@ -99,58 +99,43 @@ EOF
         exit 1
     fi
 
-    # Detect public IP
-    log_info "Detecting server public IP..."
-    SERVER_IP=$(curl -s --max-time 5 https://api.ipify.org || curl -s --max-time 5 https://ifconfig.me || echo "")
-    
     # Prompt for domain (only during install or if connection_address is missing/changing)
     CONNECTION_ADDRESS=""
     if [ -f "config/client_links.txt" ]; then
         # Try to extract the address used previously
         CONNECTION_ADDRESS=$(grep -o "@[^:]*" config/client_links.txt | head -n 1 | tr -d '@' || echo "")
         if [ "$1" = "prompt" ] && [ -n "$CONNECTION_ADDRESS" ]; then
-            echo -e "${YELLOW}Current configured domain/IP: $CONNECTION_ADDRESS${NC}"
-            read -p "Keep this address? [Y/n]: " keep_addr
+            echo -e "${YELLOW}Current configured domain: $CONNECTION_ADDRESS${NC}"
+            read -p "Keep this domain? [Y/n]: " keep_addr
             if [[ "$keep_addr" =~ ^[nN]$ ]]; then
                 CONNECTION_ADDRESS=""
             fi
         fi
     fi
 
-    if [ -z "$CONNECTION_ADDRESS" ]; then
+    while [ -z "$CONNECTION_ADDRESS" ]; do
         echo -e "${YELLOW}------------------------------------------${NC}"
-        if [ -n "$SERVER_IP" ]; then
-            read -p "Please enter the domain name bound to this Sing-box service (Press Enter to use Public IP: $SERVER_IP): " USER_DOMAIN
-        else
-            read -p "Failed to detect public IP. Please enter your domain name or public IP: " USER_DOMAIN
-        fi
+        read -p "Please enter the domain name bound to this Sing-box service (e.g. us.example.com): " USER_DOMAIN
         echo -e "${YELLOW}------------------------------------------${NC}"
 
-        if [ -n "$USER_DOMAIN" ]; then
-            CONNECTION_ADDRESS=$(echo "$USER_DOMAIN" | tr -d '[:space:]')
+        USER_DOMAIN=$(echo "$USER_DOMAIN" | tr -d '[:space:]')
+        if [ -z "$USER_DOMAIN" ]; then
+            log_error "Domain name is required (raw IP deployment is not supported)."
+        elif echo "$USER_DOMAIN" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' || [[ "$USER_DOMAIN" == *:* ]]; then
+            log_error "Raw IP address ($USER_DOMAIN) is not supported. Please enter a valid domain name."
+        elif ! echo "$USER_DOMAIN" | grep -qE '^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+$'; then
+            log_error "Invalid domain name format: $USER_DOMAIN"
         else
-            CONNECTION_ADDRESS="$SERVER_IP"
-            if [ -z "$CONNECTION_ADDRESS" ]; then
-                log_error "No address provided and failed to automatically detect public IP."
-                exit 1
-            fi
+            CONNECTION_ADDRESS="$USER_DOMAIN"
         fi
-    fi
+    done
 
-    # Determine TLS mode: ACME (Let's Encrypt) for domains, self-signed for raw IPs
-    local is_domain=false
-    if ! echo "$CONNECTION_ADDRESS" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; then
-        is_domain=true
-    fi
+    log_info "Configuring Sing-box native ACME (Let's Encrypt) for $CONNECTION_ADDRESS..."
+    mkdir -p config/acme
+    chmod 755 config/acme
 
-    local cert_provider_json=""
-    local server_tls_json=""
-
-    if [ "$is_domain" = true ]; then
-        log_info "Domain detected ($CONNECTION_ADDRESS). Enabling Sing-box native ACME (Let's Encrypt)..."
-        mkdir -p config/acme
-        chmod 755 config/acme
-        cert_provider_json=$(cat <<EOF
+    local cert_provider_json
+    cert_provider_json=$(cat <<EOF
   "certificate_providers": [
     {
       "type": "acme",
@@ -164,7 +149,8 @@ EOF
   ],
 EOF
 )
-        server_tls_json=$(cat <<EOF
+    local server_tls_json
+    server_tls_json=$(cat <<EOF
       "tls": {
         "enabled": true,
         "certificate_provider": "acme-cf",
@@ -174,59 +160,6 @@ EOF
       }
 EOF
 )
-    else
-        log_info "Raw IP address detected ($CONNECTION_ADDRESS). Using self-signed TLS certificate..."
-        # Generate self-signed TLS certificates for Trojan if missing or lacking SAN
-        local need_cert=false
-        if [ ! -f "config/cert.pem" ] || [ ! -f "config/cert.key" ]; then
-            need_cert=true
-        elif ! openssl x509 -noout -text -in config/cert.pem 2>/dev/null | grep -q "Subject Alternative Name"; then
-            log_warn "Existing TLS certificate relies on legacy Common Name without SAN. Regenerating..."
-            need_cert=true
-        fi
-
-        if [ "$need_cert" = true ]; then
-            log_info "Generating self-signed TLS certificates with SAN for Trojan..."
-            local san_list="IP:${CONNECTION_ADDRESS},DNS:proxy.local"
-            openssl req -x509 -nodes -newkey rsa:2048 -keyout config/cert.key -out config/cert.pem \
-                -subj "/CN=${CONNECTION_ADDRESS:-proxy.local}" \
-                -addext "subjectAltName=${san_list}" -days 3650 2>/dev/null \
-                || openssl req -x509 -nodes -newkey rsa:2048 -keyout config/cert.key -out config/cert.pem \
-                -subj "/CN=${CONNECTION_ADDRESS:-proxy.local}" -days 3650 2>/dev/null
-            chmod 644 config/cert.pem config/cert.key
-        fi
-
-        server_tls_json=$(cat <<EOF
-      "tls": {
-        "enabled": true,
-        "key_path": "/etc/sing-box/cert.key",
-        "certificate_path": "/etc/sing-box/cert.pem",
-        "alpn": [
-          "http/1.1"
-        ]
-      }
-EOF
-)
-    fi
-
-    # Resolve domain to IP for client config (eliminates DNS bootstrap dependency)
-    if echo "$CONNECTION_ADDRESS" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; then
-        SERVER_CONNECT_IP="$CONNECTION_ADDRESS"
-    else
-        SERVER_CONNECT_IP=$(dig +short A "$CONNECTION_ADDRESS" 2>/dev/null | grep -E '^[0-9]+' | head -1)
-        if [ -z "$SERVER_CONNECT_IP" ]; then
-            SERVER_CONNECT_IP=$(nslookup "$CONNECTION_ADDRESS" 2>/dev/null | awk '/Address:/ {print $2}' | grep -v '#' | head -1)
-        fi
-        if [ -z "$SERVER_CONNECT_IP" ]; then
-            SERVER_CONNECT_IP=$(python3 -c "import socket; print(socket.gethostbyname('$CONNECTION_ADDRESS'))" 2>/dev/null || echo "")
-        fi
-        if [ -z "$SERVER_CONNECT_IP" ]; then
-            log_warn "Could not resolve $CONNECTION_ADDRESS to IP, using domain directly."
-            SERVER_CONNECT_IP="$CONNECTION_ADDRESS"
-        else
-            log_info "Resolved $CONNECTION_ADDRESS -> $SERVER_CONNECT_IP (used in client config)"
-        fi
-    fi
 
     # Clean up ALL generated config files atomically to prevent stale files from lingering.
     # Using rm -rf + mkdir is safer than glob (glob silently fails when dir is empty or missing).
@@ -427,12 +360,12 @@ action_install() {
     
     # Wait for service initialization
     sleep 3
-    if docker compose ps | grep -q "Up"; then
+    if docker compose ps --status running --services | grep -qx "sing-box"; then
         log_info "Sing-box has been deployed successfully."
         action_show_links
     else
         log_error "Sing-box container failed to start. Logs:"
-        docker compose logs --tail=20
+        docker compose logs --tail=20 sing-box
     fi
 }
 
@@ -440,10 +373,11 @@ action_start() {
     log_info "Starting Sing-box service..."
     docker compose up -d
     sleep 2
-    if docker compose ps | grep -q "Up"; then
+    if docker compose ps --status running --services | grep -qx "sing-box"; then
         log_info "Sing-box service started."
     else
-        log_error "Failed to start service."
+        log_error "Failed to start Sing-box service. Logs:"
+        docker compose logs --tail=20 sing-box
     fi
 }
 
@@ -480,7 +414,6 @@ action_update() {
     docker compose pull
     log_info "Applying changes..."
     docker compose up -d
-    docker compose restart sing-box
     
     # Show updated version
     log_info "Current running Sing-box version:"
@@ -552,7 +485,12 @@ action_add_user() {
         return
     fi
 
-    if grep -q "^${new_username}$" config/users.txt; then
+    if [[ ! "$new_username" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+        log_error "Invalid username '$new_username'. Only letters, numbers, '-' and '_' are allowed."
+        return
+    fi
+
+    if grep -Fxq "$new_username" config/users.txt; then
         log_error "User '$new_username' already exists."
         return
     fi
@@ -599,12 +537,9 @@ action_delete_user() {
     local target_user="${display_users[$((choice-1))]}"
     read -p "Are you sure you want to delete user '$target_user'? [y/N]: " confirm
     if [[ "$confirm" =~ ^[yY]$ ]]; then
-        # Delete row in users.txt
-        if [[ "$OSTYPE" == "darwin"* ]]; then
-            sed -i '' "/^${target_user}$/d" config/users.txt
-        else
-            sed -i "/^${target_user}$/d" config/users.txt
-        fi
+        # Delete exact matching user line in users.txt
+        grep -Fxv "$target_user" config/users.txt > config/users.txt.tmp || true
+        mv config/users.txt.tmp config/users.txt
 
         log_info "Removing user '$target_user' from configuration..."
         setup_configurations

@@ -7,7 +7,6 @@ services:
     ports:
       - "80:80/tcp"
       - "443:443/tcp"
-      - "443:443/udp"
     volumes:
       - "./config:/etc/sing-box"
     command: run -c /etc/sing-box/config.json

@@ -34,7 +34,7 @@
        [sub-server 容器] (Nginx 内部服务)
               │
               ├─ 访问 /subs/<hash>.json ──► 安全返回 Sing-box 客户端订阅配置
-              └─ 访问其他任意路径/探测 ──► 返回标准 Nginx 欢迎页，完美伪装站
+              └─ 访问其他任意路径/探测 ──► 返回 SkyTrading 伪装静态主页
 ```
 
 1. **零端口暴露的 HTTPS 订阅**：内置的 Nginx 订阅容器完全运行于 Docker 私有内部网络，公网不开放任何明文端口（如 8080）。所有订阅分发均经过 `sing-box` 443 端口的 TLS 强加密与反向回落，杜绝凭证嗅探与明文泄露。
@@ -44,8 +44,8 @@
 
 ## ✨ 核心特性
 
-*   🔒 **Let's Encrypt 原生正规证书**：检测到域名时全自动配置 Sing-box 内置 ACME 申请权威证书并全自动续期；纯 IP 部署时自动生成包含 SAN 的 10 年期自签名证书兜底。
-*   🛡️ **全平台真实安全（无 Insecure 警告）**：使用域名部署时，客户端彻底关闭 `insecure / allowInsecure`，杜绝中间人攻击（MITM）。
+*   🔒 **Let's Encrypt 原生正规证书**：全自动配置 Sing-box 内置 ACME 申请权威证书并自动续期（强制域名部署，拒绝不安全的自签名 IP）。
+*   🛡️ **全平台真实安全（无 Insecure 警告）**：客户端彻底关闭 `insecure / allowInsecure`，杜绝中间人攻击（MITM）。
 *   🌐 **全平台多客户端无缝兼容**：针对 Sing-box 最新规范严格适配，解决移动端嗅探规则、macOS 本地 DNS `detour` 报错及 HTTP/2 协议帧冲突问题，完美兼容 Android、iOS、macOS、Windows 及 Linux。
 *   📦 **纯 Docker Compose 编排**：宿主机零环境污染，无外部脚本或额外 CLI 依赖，一键拉取镜像、一键热启。
 *   👥 **多用户管理文件化**：在 `config/users.txt` 中按行增删用户名，即可全自动维护多用户节点。
@@ -61,7 +61,7 @@
 ```text
 .
 ├── docker-compose.yml       # Docker 服务容器编排文件 (sing-box + 内部 sub-server)
-├── manage.sh               # 交互式命令行控制面板脚本
+├── manage.sh                # 交互式命令行控制面板脚本
 ├── README.md                # 项目文档
 ├── www/                     # [伪装网站] SkyTrading 量化与金融研究主页
 │   └── index.html
@@ -82,7 +82,7 @@
 
 1. **域名解析**：准备一个域名（如 `us.skytrading.site`），将其 **A 记录** 解析至您的 VPS 服务器公网 IP。
    - 若使用 Cloudflare，请将小云朵保持为**灰云（DNS only / 仅限 DNS）**，不要开启代理（Proxy）。
-2. **放行端口**：确保服务器防火墙安全组已放行 **`80/tcp`**、**`443/tcp`** 与 **`443/udp`** 端口，且未被宿主机的其他 Web 服务占用。
+2. **放行端口**：确保服务器防火墙安全组已放行 **`80/tcp`**（ACME 证书签发）与 **`443/tcp`**（Trojan / HTTPS 回落）端口，且未被宿主机的其他 Web 服务占用。
 
 ### 2. 一键启动部署
 
@@ -100,7 +100,7 @@ sudo bash manage.sh
 
 通过运行 `sudo bash manage.sh`，可随时呼出管理菜单：
 
-1. **Install & Deploy Service**：首次部署或变更域名/IP。全自动完成环境检测、ACME 证书配置并拉起容器。
+1. **Install & Deploy Service**：首次部署或变更域名。全自动完成环境检测、ACME 证书配置并拉起容器。
 2. **Start Service**：一键启动 Sing-box 与订阅容器。
 3. **Stop Service**：一键停止容器运行。
 4. **Restart Service**：重启容器使新改动即刻生效。
@@ -150,4 +150,4 @@ sudo bash manage.sh
 | **OpenWrt** | **[PassWall](https://github.com/Openwrt-Passwall/openwrt-passwall)** / **[HomeProxy](https://github.com/immortalwrt/homeproxy)** | `trojan://` 链接 | 路由器透明代理首选 |
 
 > [!NOTE]
-> 使用域名部署且申请了权威证书时，所有客户端的 **`Allow Insecure / 允许不安全证书` 均可保持关闭（推荐）**，连接受到受信任 CA 的全程严密防护。
+> 所有客户端的 **`Allow Insecure / 允许不安全证书` 均可保持关闭**，连接全程受 Let's Encrypt 权威证书保护。
