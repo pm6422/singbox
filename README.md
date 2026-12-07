@@ -100,12 +100,12 @@ sudo bash manage.sh
 
 通过运行 `sudo bash manage.sh`，可随时呼出管理菜单：
 
-1. **Install & Deploy Service**：首次部署或变更域名。全自动完成环境检测、ACME 证书配置并拉起容器。
-2. **Start Service**：一键启动 Sing-box 与订阅容器。
-3. **Stop Service**：一键停止容器运行。
-4. **Restart Service**：重启容器使新改动即刻生效。
-5. **Uninstall Service**：彻底卸载清理（包含容器、镜像与配置目录）。
-6. **Update Sing-box Version**：一键拉取官方最新镜像并无缝平滑升级。
+1. **Install & Deploy**：首次部署或变更域名。全自动完成环境检测、ACME 证书配置并拉起容器。
+2. **Start**：一键启动 Sing-box 与订阅容器。
+3. **Stop**：一键停止容器运行。
+4. **Restart**：重启容器使新改动即刻生效。
+5. **Uninstall**：彻底卸载清理（包含容器、镜像与配置目录）。
+6. **Upgrade**：一键拉取最新官方镜像并无缝平滑升级。
 7. **Show Trojan Links & QR Codes**：列出所有用户的标准 Trojan 链接、HTTPS 订阅地址及控制台二维码。
 8. **Add User**：添加新用户（自动增量重载，**完全保留老用户密码与订阅地址**）。
 9. **Delete User**：安全移除指定用户并重载服务。
