@@ -1,7 +1,7 @@
 name: singbox-server
 services:
   sing-box:
-    image: ghcr.io/sagernet/sing-box:v1.14.2
+    image: ghcr.io/sagernet/sing-box:latest
     container_name: sing-box
     restart: unless-stopped
     ports:
