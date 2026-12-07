@@ -98,18 +98,18 @@ sudo bash manage.sh
 
 ## 🛠️ 控制面板功能介绍
 
-通过运行 `sudo bash manage.sh`，可随时呼出管理菜单：
+通过运行 `sudo ./manage.sh` 呼出交互菜单，或直接传子命令（如 `sudo ./manage.sh upgrade` / `logs` / `status` / `links`）：
 
-1. **Install & Deploy**：首次部署或变更域名。全自动完成环境检测、ACME 证书配置并拉起容器。
-2. **Start**：一键启动 Sing-box 与订阅容器。
-3. **Stop**：一键停止容器运行。
-4. **Restart**：重启容器使新改动即刻生效。
-5. **Uninstall**：彻底卸载清理（包含容器、镜像与配置目录）。
-6. **Upgrade**：一键拉取最新官方镜像并无缝平滑升级。
-7. **Show Trojan Links & QR Codes**：列出所有用户的标准 Trojan 链接、HTTPS 订阅地址及控制台二维码。
+1. **Deploy / Start**：首次部署或变更域名。全自动完成环境检测、ACME 证书配置并拉起容器。
+2. **Upgrade**：一键拉取最新官方镜像并无缝平滑升级。
+3. **View Logs**：实时查看代理日志（自动携带 `--tail=100`，`Ctrl+C` 返回菜单）。
+4. **Status**：查看容器运行状态（`docker compose ps -a`）。
+5. **Restart**：重启容器使新改动即刻生效。
+6. **Stop**：停止容器运行（保留 `config/` 配置与证书目录）。
+7. **Show Links & QR**：列出所有用户的标准 Trojan 链接、HTTPS 订阅地址及控制台二维码。
 8. **Add User**：添加新用户（自动增量重载，**完全保留老用户密码与订阅地址**）。
 9. **Delete User**：安全移除指定用户并重载服务。
-10. **View Real-time Logs**：实时查看代理日志（自动携带 `--tail=100`，支持安全退出）。
+10. **Uninstall**：彻底卸载清理（分项确认是否删除 `config/` 与镜像，需输入 `uninstall` 二次确认）。
 
 ---
 
