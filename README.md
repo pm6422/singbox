@@ -61,7 +61,7 @@
 ```text
 .
 ├── docker-compose.yml       # Docker 服务容器编排文件 (sing-box + 内部 sub-server)
-├── singbox.sh               # 交互式命令行控制面板脚本
+├── manage.sh               # 交互式命令行控制面板脚本
 ├── README.md                # 项目文档
 ├── www/                     # [伪装网站] SkyTrading 量化与金融研究主页
 │   └── index.html
@@ -89,7 +89,7 @@
 在服务器终端中以 **root** 权限调起交互式管理面板：
 
 ```bash
-sudo bash singbox.sh
+sudo bash manage.sh
 ```
 
 首次运行选择 `1. 安装/更新服务`，根据提示输入您的域名（如 `us.skytrading.site`）即可全自动完成证书申请、服务拉起与配置生成。
@@ -98,7 +98,7 @@ sudo bash singbox.sh
 
 ## 🛠️ 控制面板功能介绍
 
-通过运行 `sudo bash singbox.sh`，可随时呼出管理菜单：
+通过运行 `sudo bash manage.sh`，可随时呼出管理菜单：
 
 1. **Install & Deploy Service**：首次部署或变更域名/IP。全自动完成环境检测、ACME 证书配置并拉起容器。
 2. **Start Service**：一键启动 Sing-box 与订阅容器。
